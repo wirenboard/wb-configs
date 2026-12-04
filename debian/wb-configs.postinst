@@ -206,6 +206,16 @@ if [ "$1" = "configure" ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt "3.5
         echo "Releasing dbg0 from the old wb-debug profile (it moves to the dbgbr bridge)"
         nmcli -w 5 device disconnect dbg0 || true
     fi
+    # An ethernet copy in /etc (e.g. after "nmcli con modify wb-debug") would shadow the bridge
+    # profile from /usr/lib; NetworkManager ignores *.dpkg-old
+    for f in /etc/NetworkManager/system-connections/*; do
+        [ -f "$f" ] || continue
+        if grep -qx "uuid=0f098677-2b49-4167-a534-207567b1751b" "$f" &&
+            grep -qxE "type=(ethernet|802-3-ethernet)" "$f"; then
+            echo "Moving the old wb-debug profile $f aside to $f.dpkg-old (it moves to the dbgbr bridge)"
+            mv "$f" "$f.dpkg-old"
+        fi
+    done
 fi
 
 nm_fixes
