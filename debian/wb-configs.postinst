@@ -197,6 +197,28 @@ ppp_peers_fixes()
     done
 }
 
+# 3.56.0: wb-debug moved from dbg0 to the dbgbr bridge under the same uuid. NetworkManager
+# cannot re-assume the ethernet device with a bridge profile after the restart below and would
+# keep dbg0 as an externally configured device with the old address outside the bridge, so
+# release it first; the port profile then autoconnects it.
+if [ "$1" = "configure" ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt "3.56.0~~"; then
+    if [ "$(nmcli -g GENERAL.CONNECTION device show dbg0 2>/dev/null)" = "wb-debug" ]; then
+        echo "Releasing dbg0 from the old wb-debug profile (it moves to the dbgbr bridge)"
+        nmcli -w 5 device disconnect dbg0 || true
+    fi
+    # An ethernet copy in /etc (e.g. after "nmcli con modify wb-debug") would shadow the bridge
+    # profile from /usr/lib; move it out of the directory, NetworkManager loads any name there
+    for f in /etc/NetworkManager/system-connections/*; do
+        [ -f "$f" ] || continue
+        if grep -qx "uuid=0f098677-2b49-4167-a534-207567b1751b" "$f" &&
+            grep -qxE "type=(ethernet|802-3-ethernet)" "$f"; then
+            old="/etc/NetworkManager/$(basename "$f").dpkg-old"
+            echo "Moving the old wb-debug profile $f to $old (it moves to the dbgbr bridge)"
+            mv "$f" "$old"
+        fi
+    done
+fi
+
 nm_fixes
 ppp_peers_fixes
 
